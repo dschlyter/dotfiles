@@ -78,8 +78,6 @@
     cp = cherry-pick
     ski = stash --keep-index
 
-    slow = !touch "$(git rev-parse --git-common-dir)/slow"
-
     # entry point for custom scripts (for things that are too large to define inline here)
     # list contibutors with number of commits
     contribs = !$HOME/.git-scripts/entry contribs
@@ -94,6 +92,8 @@
     prs = !$HOME/.git-scripts/entry prs
     # run a command on a branch via temporary worktree (does not touch working dir)
     worktree-run = !$HOME/.git-scripts/entry worktree-run
+
+    slow = !$HOME/.git-scripts/slow
 
     # easy merge and split of repos, with preserved history (hash-identical roundtrip when testing)
     filter-repo = !$HOME/.git-scripts/filter-repo

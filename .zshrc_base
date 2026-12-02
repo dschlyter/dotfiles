@@ -239,6 +239,8 @@ _slow_fs() {
 
 # override this in your local .zshrc if needed
 GIT_MAX_DAYS_BEHIND=7
+zmodload -F zsh/stat b:zstat
+zmodload zsh/datetime
 
 _update_git_info() {
     local git_start_time="$(test $ZSH_PROFILING_GIT -eq 1 && gdate +%s%3N)"
@@ -272,26 +274,23 @@ _update_git_info() {
             is_slow_repo=0
         fi
         if [ "$is_slow_repo" -eq 1 ]; then
-            (exit 1) &
+            # tracked changes repo-wide (fast with fsmonitor), untracked only below cwd (skipped at root)
+            (
+                git status --porcelain -uno | grep -q . && exit 0
+                [ "$PWD" != "$GIT_ROOT" ] && git ls-files --others --exclude-standard -- . | grep -q .
+            ) &
         else
             (git ls-files --deleted --modified --others --exclude-standard -- "$GIT_ROOT" | grep -q .) &
         fi
         local UNTRACKED_PID="$!"
 
         # start checking for ahead / behind status in the background
-        ahead_data="$(mktemp)"
-        behind_data="$(mktemp)"
+        local ahead_behind_data="$(mktemp)"
         if [ "$GIT_BRANCH" = "HEAD" ]; then
             local GIT_BRANCH=$(git rev-parse --short HEAD 2> /dev/null)
         else
-            # yo dawg I heard you like subshells.
-            set +m
-            (
-              test -z "$GIT_REMOTE_BRANCH" && GIT_REMOTE_BRANCH="origin/master"
-              git rev-list --count $GIT_REMOTE_BRANCH..HEAD 2> /dev/null > $ahead_data &
-              git rev-list --count HEAD..$GIT_REMOTE_BRANCH 2> /dev/null > $behind_data &
-              wait
-            ) &
+            test -z "$GIT_REMOTE_BRANCH" && GIT_REMOTE_BRANCH="origin/master"
+            git rev-list --left-right --count HEAD...$GIT_REMOTE_BRANCH 2> /dev/null > $ahead_behind_data &
             local REMOTE_PID="$!"
         fi
 
@@ -304,10 +303,9 @@ _update_git_info() {
         local UNTRACKED_RET="$?"
 
         # get days since last fetch was done - this is a pretty fast operation
-        if [[ -f "$GIT_ROOT/.git/FETCH_HEAD" ]]; then
-            local NOW="$(date +%s)"
-            local FETCH_TIME="$(stat -c %Y "$GIT_ROOT/.git/FETCH_HEAD")"
-            local DAYS_SINCE_FETCH="$((($NOW - $FETCH_TIME) / (3600 * 24)))"
+        if [[ -f "$GIT_COMMON_DIR/FETCH_HEAD" ]]; then
+            local FETCH_TIME="$(zstat +mtime "$GIT_COMMON_DIR/FETCH_HEAD")"
+            local DAYS_SINCE_FETCH="$(((EPOCHSECONDS - FETCH_TIME) / (3600 * 24)))"
         else
             local DAYS_SINCE_FETCH=0
         fi
@@ -315,12 +313,11 @@ _update_git_info() {
         # collect and display ahead / behind status
         test -n "$REMOTE_PID" && wait "$REMOTE_PID"
         set -m
-        local GIT_AHEAD="$(cat $ahead_data)"
-        local GIT_BEHIND="$(cat $behind_data)"
-        rm "$behind_data" "$ahead_data"
-        # remove whitespace from wc
-        GIT_BEHIND=$((GIT_BEHIND))
+        local GIT_AHEAD GIT_BEHIND
+        read GIT_AHEAD GIT_BEHIND < $ahead_behind_data
+        rm "$ahead_behind_data"
         GIT_AHEAD=$((GIT_AHEAD))
+        GIT_BEHIND=$((GIT_BEHIND))
 
         # build the prompt
         if [ "$GIT_AHEAD" -gt 0 ]; then

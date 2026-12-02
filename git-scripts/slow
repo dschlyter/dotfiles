@@ -1,0 +1,49 @@
+#!/bin/bash
+set -euo pipefail
+
+usage() {
+    cat <<'USAGE'
+Usage: git slow [off]
+
+  git slow       mark repo as slow (monorepo) and check git config needed for a fast prompt
+  git slow off   remove the slow marker
+
+In slow repos the shell prompt dirty flag only checks tracked changes repo-wide
+and untracked files below the current dir (skipped at repo root).
+USAGE
+}
+
+git_dir="$(git rev-parse --git-common-dir)"
+
+if [ $# -gt 0 ]; then
+    if [ "$1" = "off" ]; then
+        rm -f "$git_dir/slow"
+        echo "slow marker removed"
+        exit 0
+    fi
+    usage
+    exit 0
+fi
+
+touch "$git_dir/slow"
+echo "repo marked as slow"
+
+fix=()
+for key in core.fsmonitor core.untrackedCache feature.manyFiles; do
+    if [ "$(git config --type=bool --get "$key" || true)" != "true" ]; then
+        echo "WARN: $key is not enabled"
+        fix+=("git config $key true")
+    fi
+done
+if ! git fsmonitor--daemon status > /dev/null 2>&1; then
+    echo "WARN: fsmonitor daemon is not running"
+    fix+=("git fsmonitor--daemon start")
+fi
+
+if [ ${#fix[@]} -eq 0 ]; then
+    echo "ok: fsmonitor, untrackedCache, manyFiles enabled and daemon running"
+else
+    echo
+    echo "to fix, run:"
+    printf '  %s\n' "${fix[@]}"
+fi
