@@ -8,7 +8,7 @@ from datetime import datetime, date
 
 from dotlib.api import RestApi, api_err_print_and_exit
 from dotlib.fzf import fzf_match
-from dotlib.util import print_table
+from dotlib.util import print_table, printable
 from dotlib.color import *
 
 api = RestApi()
@@ -211,6 +211,7 @@ def main():
     sp.add_argument('--start', help='start date YYYY-MM-DD (default: start of month)', default=None)
     sp.add_argument('--end', help='end date YYYY-MM-DD (default: start of next month)', default=None)
     sp.add_argument('--lt', action='store_true', help='use less-than (lt) condition; default is greater-than (gt)')
+    sp.add_argument('--description', '-d')
 
     sp = goals_p.add_parser('update', aliases=['u'], help='update goal')
     sp.set_defaults(handler=update_goal)
@@ -944,14 +945,22 @@ def list_goals(all=False, closed=False, date=None, verbose=False, **global_args)
     header = ["", "id", "status", "start", "end", "goal"]
     if verbose:
         header.extend(["value", "standing"])
-    print_table([header] + rows, sep=" ")
+    table = printable([header] + rows)
+    print(*table[0])
+    for g, row in zip(res.get('goals', []), table[1:]):
+        print(*row)
+        if verbose and g.get('description'):
+            print(f"    {g['description']}")
 
 def show_goal(id, **global_args):
     goal = api.get(f"api/time4/goals/{id}").get('goal')
     if not goal:
         print("Goal not found")
         return
-    
+    if goal.get('description'):
+        print(goal['description'])
+        print()
+
     acc = goal.get('acc')
     if acc:
         for i, (date, goal_state) in enumerate(sorted(acc.items())):
@@ -1024,7 +1033,7 @@ def goal_health_bar(source, target, estimate, standing, bar_width=40):
     
     return "[" + color_fn(bar_content) + "]"
 
-def create_goal(name, source, target, start=None, end=None, lt=False, **global_args):
+def create_goal(name, source, target, start=None, end=None, lt=False, description=None, **global_args):
     today = date.today()
     if not start:
         start = today.replace(day=1).strftime("%Y-%m-%d")
@@ -1040,6 +1049,7 @@ def create_goal(name, source, target, start=None, end=None, lt=False, **global_a
         "target": target,
         "condition": "lt" if lt else "gt"
     }
+    if description: entry["description"] = description
     api.post("api/time4/goals", entry)
 
 def update_goal(name, description, start, end, source, target, condition, status, index, **global_args):
