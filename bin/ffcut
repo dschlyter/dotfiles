@@ -36,10 +36,29 @@ def main():
     main_p.add_argument('--quality', type=int, help='quality to use for -crf (cpu, x264 default 23 ~= av1 30) or -cq (gpu, different scale 23 crf ~= 36 cq for x264)')
     main_p.add_argument('--suffix', type=str, default=None, help='override output suffix (e.g. --suffix "" to reuse input filename)')
     main_p.add_argument('--mv', '-m', action='store_true', help='move to subdirs when done')
+    main_p.add_argument('--len', action='store_const', dest='handler', const=print_length, help='only print the combined length of the time pairs, or of the files if no times are given')
 
     parsed_args = main_p.parse_args()
     # Note: All handlers must have **kwargs to handle global args
     parsed_args.handler(**parsed_args.__dict__)
+
+
+def print_length(files_and_times: List[str], **global_args):
+    times = [to_seconds(arg) for arg in files_and_times if ":" in arg]
+    if len(times) % 2 != 0:
+        print("Error: cuts must be in pairs")
+        sys.exit(1)
+
+    total = 0
+    for start, end in zip(times[0::2], times[1::2]):
+        if end <= start:
+            print("Error: start of cut must be before end, got", format_seconds(start), format_seconds(end))
+            sys.exit(1)
+        total += end - start
+    if not times:
+        probe = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0"]
+        total = sum(float(subprocess.check_output(probe + [file], text=True)) for file in files_and_times)
+    print(format_seconds(total))
 
 
 def cut(files_and_times: List[str], copy, av, av_mid, mid, smid, small, smaller, smallest, rescale_with_fps, normalize, scale, scale_keep, quality, suffix, mv, **global_args):
@@ -261,6 +280,20 @@ def move_to_dir(file: str, subdir: str):
     if not os.path.exists(subdir):
         os.makedirs(subdir)
     shutil.move(file, subdir)
+
+
+def to_seconds(timestamp: str) -> float:
+    seconds = 0.0
+    for part in timestamp.split(":"):
+        seconds = seconds * 60 + float(part)
+    return seconds
+
+
+def format_seconds(seconds: float) -> str:
+    minutes, secs = divmod(round(seconds, 3), 60)
+    hours, minutes = divmod(int(minutes), 60)
+    secs_text = f"{secs:06.3f}".rstrip("0").rstrip(".") if secs % 1 else f"{int(secs):02d}"
+    return f"{hours:02d}:{minutes:02d}:{secs_text}" if hours else f"{minutes:02d}:{secs_text}"
 
 
 if __name__ == '__main__':
