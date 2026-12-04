@@ -38,8 +38,15 @@ def main():
 
     if args.tr:
         substritute_lines(rename_file, args.tr)
+        choice = confirm_renames(original_file, rename_file)
+        if choice == 'n':
+            clean_up(original_file, rename_file)
+            return
+        if choice == 'e':
+            rename_files(rename_file)
+    else:
+        rename_files(rename_file)
 
-    rename_files(rename_file)
     success = execute_changes(original_file, rename_file)
 
     if success:
@@ -70,6 +77,19 @@ def substritute_lines(rename_file, tr_list):
     with open(rename_file, 'w') as rf:
         for line in lines:
             rf.write(line + "\n")
+
+
+def confirm_renames(original_file, rename_file):
+    with open(original_file) as of, open(rename_file) as rf:
+        pairs = [(o, r) for o, r in zip(of.read().splitlines(), rf.read().splitlines()) if o != r]
+    for o, r in pairs:
+        print("{0} -> {1}".format(o, r))
+    print("{0} renames".format(len(pairs)))
+
+    while True:
+        choice = input("Apply? [y]es / [n]o / [e]dit in vim: ").strip().lower()
+        if choice in ('y', 'n', 'e'):
+            return choice
 
 
 def rename_files(rename_file):

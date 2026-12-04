@@ -1,0 +1,12 @@
+#!/bin/sh
+# Minimal replacement for wslview: wslu is discontinued upstream and not packaged in Ubuntu 26.04+.
+# Opens URLs in the Windows default browser, and files with their default Windows app.
+# rundll32 url.dll is used since explorer.exe chokes on long URLs with '&' (opens a folder instead),
+# and `cmd.exe /c start` mangles '&'.
+for arg in "$@"; do
+    case "$arg" in
+        *://*) target="$arg" ;;
+        *) target="$(wslpath -w "$arg")" ;;
+    esac
+    rundll32.exe url.dll,FileProtocolHandler "$target"
+done
