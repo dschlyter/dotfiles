@@ -4,6 +4,7 @@ import sys
 import os
 import argparse
 import shutil
+import difflib
 
 sys.dont_write_bytecode = True
 from dotlib.oldlib import run
@@ -83,7 +84,7 @@ def confirm_renames(original_file, rename_file):
     with open(original_file) as of, open(rename_file) as rf:
         pairs = [(o, r) for o, r in zip(of.read().splitlines(), rf.read().splitlines()) if o != r]
     for o, r in pairs:
-        print("{0} -> {1}".format(o, r))
+        print(char_diff(o, r))
     print("{0} renames".format(len(pairs)))
 
     while True:
@@ -142,6 +143,27 @@ def valid_changes(original, renamed):
 
 def clean_up(original_file, rename_file):
     run("rm {0} {1}".format(original_file, rename_file))
+
+
+RED, GREEN, RESET = '\033[31m', '\033[32m', '\033[0m'
+
+
+def char_diff(old, new):
+    """Inline diff: chars changed to space show old char in red, new chars in green."""
+    out = []
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
+        o, n = old[i1:i2], new[j1:j2]
+        if op == 'equal':
+            out.append(n)
+        elif op == 'delete':
+            out.append(RED + o + RESET)
+        elif op == 'insert':
+            out.append(GREEN + n + RESET)
+        elif len(o) == len(n):
+            out.extend(RED + oc + RESET if nc == ' ' else GREEN + nc + RESET for oc, nc in zip(o, n))
+        else:
+            out.append(RED + o + RESET + GREEN + n + RESET)
+    return ''.join(out)
 
 
 main()

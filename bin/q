@@ -1,0 +1,76 @@
+#!/bin/bash
+
+# q - super quick LLM answers (Claude Haiku, streamed)
+#
+# usage: q [-c] <question>
+#        q capital greece
+#        q -c arrow emoji     # also copy answer to clipboard
+#
+# key: ~/.secrets/claude-api (kept out of env so it doesn't interfere with claude code / sdks)
+
+set -euo pipefail
+
+main() {
+    local copy=false
+    while getopts ":ch" opt; do
+        case $opt in
+            c) copy=true ;;
+            *) usage ;;
+        esac
+    done
+    shift $((OPTIND - 1))
+    [ $# -eq 0 ] && usage
+
+    if $copy; then
+        tmp="$(mktemp)"
+        ask "$*" | tee "$tmp"
+        copy_to_clipboard < "$tmp"
+        rm -f "$tmp"
+    else
+        ask "$*"
+    fi
+    echo
+}
+
+usage() {
+    echo "usage: q [-c] <question>   (-c: copy answer to clipboard)" >&2
+    exit 1
+}
+
+ask() {
+    local body
+    body="$(jq -n --arg q "$1" '{
+        model: "claude-haiku-5-5", max_tokens: 1000, stream: true,
+        thinking: {type: "disabled"}, output_config: {effort: "low"},
+        system: "Questions are terse search-style queries; answer the most likely intent, never ask for clarification or refuse. Examples: \"capital greece\" -> Athens, \"check emoji\" -> ✅ Answer in as few words as possible. For code questions give a minimal snippet, no explanation. Plain text, no markdown.",
+        messages: [{role: "user", content: $q}]}')"
+
+    curl -sN https://api.anthropic.com/v1/messages \
+        -H "x-api-key: $(< ~/.secrets/claude-api)" \
+        -H "anthropic-version: 2023-06-01" \
+        -H "content-type: application/json" \
+        -d "$body" \
+    | jq -Rrj --unbuffered 'sub("^data: "; "") | fromjson? |
+        if .type == "content_block_delta" then .delta.text // empty
+        elif .type == "error" then "error: \(.error.message)" else empty end'
+}
+
+copy_to_clipboard() {
+    if command -v pbcopy > /dev/null; then
+        pbcopy
+    elif command -v powershell.exe > /dev/null; then
+        # wsl: clip.exe mangles emoji/utf-8, base64 through powershell is exact
+        local b64
+        b64="$(base64 -w0)"
+        powershell.exe -NoProfile -c "Set-Clipboard -Value ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('$b64')))"
+    elif [ -n "${WAYLAND_DISPLAY:-}" ] && command -v wl-copy > /dev/null; then
+        wl-copy
+    elif command -v xclip > /dev/null; then
+        xclip -selection clipboard
+    else
+        echo "q: no clipboard tool found" >&2
+        return 1
+    fi
+}
+
+main "$@"
