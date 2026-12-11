@@ -69,8 +69,14 @@ __last_command_sel() {
     if [[ -z "$selected_lines" ]]; then
       return
     fi
-    # we might want to select all in this case - try a very hacky way to put the cursor on top - in order to allow for tab+tab+tab to select
-    local selected_items="$(echo "$selected_lines" | tr " " "\n" | grep -v "^$" | fzf -1 --tac -q "$query" -m --bind 'start:up+up+up+up+up+up+up+up+up+up+up+up+up+up+up+up+up' $FZF_CTRL_G_OPTS)"
+    # multiple lines: take all words. single line: first option is the whole line (default), then individual words
+    local selected_items
+    if [[ $(echo "$selected_lines" | wc -l) -gt 1 ]]; then
+      selected_items="$selected_lines"
+    else
+      selected_items="$( (echo "$selected_lines"; echo "$selected_lines" | tr " " "\n" | grep -v "^$") | fzf -1 --tac -q "$query" -m --bind 'start:up+up+up+up+up+up+up+up+up+up+up+up+up+up+up+up+up' $FZF_CTRL_G_OPTS)"
+    fi
+    selected_items="$(echo "$selected_items" | tr -s " \t\r\n" "\n" | grep -v "^$")"
 
     setopt localoptions pipefail 2> /dev/null
     echo "$selected_items" | while read item; do
