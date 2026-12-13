@@ -62,7 +62,7 @@ def main():
     sp.add_argument('--start', '-s', help='start of the segment')
     sp.add_argument('--end', '-e', help='end of the segment')
     sp.add_argument('--lookback', '-l', type=int, help='days to look back for marks/segments when finding start time (default 1)')
-    sp.add_argument('--force', '-f', action='store_true', help='allow ending closed activities and segments over one year ago')
+    sp.add_argument('--force', '-f', action='store_true', help='allow ending closed activities, segments over one year ago, and segments containing marks (marks are removed)')
 
     sp = root_p.add_parser('extend', aliases=['ex'], help='extend existing segment')
     sp.set_defaults(handler=extend)
