@@ -23,15 +23,14 @@ fi
 for repo in $GIT_AUTOUPDATE_REPOS; do
     if [ -d "$repo" ]; then
         (
-            cd $repo
+            cd "$repo"
 
-            echo Updating $repo
-            # all github repos used for auto-update are public, so this rewrite is good enough for now
-            ORIGIN="$(git remote get-url origin | sed -E 's,git@github.com:(.*)[.]git,https://github.com/\1,')"
-            git fetch -f "$ORIGIN" master:autoupdate
-            git merge --ff-only autoupdate
-            # make sure origin/master ref is up to date
-            git fetch "$ORIGIN"
+            echo "Updating $repo"
+            # never touch feature branches
+            [ "$(git branch --show-current)" = master ] || { echo "not on master, skipping"; exit 0; }
+            # fetch by remote name (not url) so origin/master is updated together with master
+            git fetch origin
+            git merge --ff-only origin/master
         ) || true
     else
         echo Skipping $repo - no such repo

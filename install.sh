@@ -391,7 +391,7 @@ cron_add() {
 
 if has_flag "installing autoupdate/transient cron" --cron --all; then
     echo "✨ adding autoupdate to cron"
-    cron_add "0 10 * * * $HOME/bin/git-autoupdate >> /tmp/git-autoupdate-$USER.log 2>&1"
+    cron_add "0 10 * * * $DOTFILES/cron/git-autoupdate >> /tmp/git-autoupdate-$USER.log 2>&1"
     echo "✨ setting up transient auto delete area"
     cron_add "0 14 * * * find $HOME/transient -mtime +14 -delete; mkdir -p $HOME/transient"
 fi
