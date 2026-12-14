@@ -386,7 +386,8 @@ if has_flag "installing tmux tpm plugins" --tpm --all; then
 fi
 
 cron_add() {
-    (crontab -l || true ; echo "$@") 2>&1 | grep -v "no crontab" | sort | uniq | crontab -
+    # append if missing, keep existing order (e.g. PATH= must stay on top)
+    crontab -l 2>/dev/null | grep -qxF "$*" || (crontab -l 2>/dev/null; echo "$*") | crontab -
 }
 
 if has_flag "installing autoupdate/transient cron" --cron --all; then
